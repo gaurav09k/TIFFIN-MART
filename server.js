@@ -20,7 +20,7 @@ if (!fs.existsSync(SESSIONS_FILE)) fs.writeFileSync(SESSIONS_FILE, '[]');
 
 const plans = {
   breakfast: { name: 'Breakfast Only Pass', meal: 'Breakfast', single: 65, fifteen: 850, monthly: 1699 },
-  lunch: { name: 'Lunch Only Pass', meal: 'Lunch', single: 85, fifteen: 1150, monthly: 2199 },
+  lunch: { name: 'Lunch Only Pass', meal: 'Lunch', single: 85, fifteen: 1150, monthly: 2249 },
   dinner: { name: 'Dinner Only Pass', meal: 'Dinner', single: 85, fifteen: 1150, monthly: 2199 },
   breakfastLunch: { name: 'Breakfast + Lunch Pass', meal: 'Breakfast + Lunch', single: 135, fifteen: 1750, monthly: 3449 },
   lunchDinner: { name: 'Lunch + Dinner Pass', meal: 'Lunch + Dinner', single: 150, fifteen: 2150, monthly: 4199 },
@@ -404,7 +404,7 @@ app.post('/api/verify-payment', requireLogin, async (req,res)=>{
     saveOrder(order);
     await Promise.allSettled([notifyGoogleSheet(order),notifyEmail(order)]);
     const invoiceUrl=`${process.env.SITE_URL || ''}/invoice/${confirmationId}/${invoiceToken(confirmationId)}`;
-    const wa=`https://wa.me/917762062621?text=${encodeURIComponent(`Tiffin Mart Order\nOrder: ${confirmationId}\nName: ${orderDetails.name}\nPass: ${orderDetails.planName}\nDuration: ${orderDetails.duration}\nAmount: ₹${orderDetails.total}\nStart: ${orderDetails.startDate}\nEnd: ${orderDetails.endDate}\nAddress: ${orderDetails.address}\nInvoice: ${invoiceUrl}`)}`;
+    const wa=`https://wa.me/916206652317?text=${encodeURIComponent(`Tiffin Mart Order\nOrder: ${confirmationId}\nName: ${orderDetails.name}\nPass: ${orderDetails.planName}\nDuration: ${orderDetails.duration}\nAmount: ₹${orderDetails.total}\nStart: ${orderDetails.startDate}\nEnd: ${orderDetails.endDate}\nAddress: ${orderDetails.address}\nInvoice: ${invoiceUrl}`)}`;
     res.json({ok:true,confirmationId,paymentStatus,endDate:orderDetails.endDate,whatsappUrl:wa,invoiceUrl});
   } catch(e){ console.error(e); res.status(500).json({error:'Verification error.'}); }
 });
@@ -429,7 +429,7 @@ app.post('/api/verify-native-payment', requireLogin, async (req,res)=>{
     saveOrder(order);
     await Promise.allSettled([notifyGoogleSheet(order),notifyEmail(order)]);
     const invoiceUrl=`${process.env.SITE_URL || ''}/invoice/${confirmationId}/${invoiceToken(confirmationId)}`;
-    const wa=`https://wa.me/917762062621?text=${encodeURIComponent(`Tiffin Mart Order\nOrder: ${confirmationId}\nName: ${orderDetails.name}\nPass: ${orderDetails.planName}\nDuration: ${orderDetails.duration}\nAmount: ₹${orderDetails.total}\nStart: ${orderDetails.startDate}\nAddress: ${orderDetails.address}\nInvoice: ${invoiceUrl}`)}`;
+    const wa=`https://wa.me/916206652317?text=${encodeURIComponent(`Tiffin Mart Order\nOrder: ${confirmationId}\nName: ${orderDetails.name}\nPass: ${orderDetails.planName}\nDuration: ${orderDetails.duration}\nAmount: ₹${orderDetails.total}\nStart: ${orderDetails.startDate}\nAddress: ${orderDetails.address}\nInvoice: ${invoiceUrl}`)}`;
     res.json({ok:true,confirmationId,paymentStatus:payment.status,endDate:orderDetails.endDate,whatsappUrl:wa,invoiceUrl});
   } catch(e){ console.error('Native payment verification failed:',e); res.status(500).json({error:'Native payment verification failed.'}); }
 });

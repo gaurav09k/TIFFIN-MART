@@ -132,7 +132,7 @@ function passEndDate(startDate, duration) {
 }
 
 function countServingDays(startDate,endDate){
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(endDate)||endDate<startDate)return 0;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate)||!/^\d{4}-\d{2}-\d{2}$/.test(endDate)||endDate<startDate)return 0;
   const a=new Date(startDate+'T00:00:00Z'),b=new Date(endDate+'T00:00:00Z');
   if(!Number.isFinite(a.getTime())||!Number.isFinite(b.getTime())||(b-a)/86400000>366)return 0;
   let count=0;for(let d=new Date(a);d<=b;d.setUTCDate(d.getUTCDate()+1)){

@@ -20,7 +20,7 @@ function selectPass(key,duration){
  const p=plans[key]; selected={key,duration,price:p[duration]};
  $('planKey').value=key; $('duration').value=duration;
  $('selectedPass').textContent=`${p.name} · ${duration==='single'?'Single':duration==='fifteen'?'15 Days':'Monthly (28 Days)'}`;
- const dateRange=duration==='single' && ['breakfast','lunch','dinner'].includes(key);
+ const dateRange=duration==='single';
  $('endDateField').hidden=!dateRange; $('servingDaysHint').hidden=!dateRange; $('endDate').required=dateRange;
  updateQuantityPricing();
  $('order').scrollIntoView({behavior:'smooth'});
@@ -39,7 +39,7 @@ function countServingDays(startValue,endValue){
  }
  return count;
 }
-function isDateRangeMeal(){return selected.duration==='single'&&['breakfast','lunch','dinner'].includes(selected.key);}
+function isDateRangeMeal(){return selected.duration==='single';}
 function updateQuantityPricing(){
  if(!selected.price)return;
  const qty=getQuantity(), rangeMeal=isDateRangeMeal(), days=rangeMeal?countServingDays($('startDate').value,$('endDate').value):1;

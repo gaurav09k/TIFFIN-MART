@@ -123,6 +123,12 @@ function saveOrder(order) {
 }
 function clean(v, max=500) { return String(v ?? '').trim().slice(0, max); }
 function phoneOk(v) { return /^\+?\d{10,15}$/.test(String(v).replace(/[\s-]/g,'')); }
+function addCalendarDays(startDate, days) {
+  const start = new Date(`${startDate}T00:00:00`);
+  if (!Number.isFinite(start.getTime()) || !Number.isInteger(days) || days < 1 || days > 366) return '';
+  start.setDate(start.getDate() + days - 1);
+  return `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,'0')}-${String(start.getDate()).padStart(2,'0')}`;
+}
 function passEndDate(startDate, duration) {
   const start = new Date(`${startDate}T00:00:00`);
   if (!Number.isFinite(start.getTime())) return '';
@@ -175,7 +181,7 @@ function buildInvoicePdf(order) {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
       const money = n => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`;
-      const duration = d.duration === 'single' ? 'Single' : d.duration === 'fifteen' ? '15 Days' : 'Monthly';
+      const duration = d.duration === 'single' ? `Single · ${Number(d.durationDays)||servingDays} Days` : d.duration === 'fifteen' ? '15 Days' : 'Monthly';
       const servingDays = Number(d.servingDays) || (d.duration === 'single' ? countServingDays(d.startDate,d.endDate) : d.duration === 'fifteen' ? 15 : d.duration === 'monthly' ? 28 : 1);
       const green = '#2e7d32', navy = '#142746', orange = '#f79300', light = '#f4f8f2', grey = '#667085';
       doc.roundedRect(42,38,511,82,14).fill(green);
@@ -389,17 +395,20 @@ app.post('/api/create-order', requireLogin, async (req,res)=>{
     if(!plan || !['single','fifteen','monthly'].includes(duration)) return res.status(400).json({error:'Invalid pass selected.'});
     const account=readCustomers().find(c=>c.phone===req.customerPhone);
     if(!account) return res.status(401).json({error:'Please create an account or login first.'});
-    const name=account.name, phone=account.phone, email=account.email, address=clean(customer.address,600), startDate=clean(customer.startDate,20), endDate=clean(customer.endDate,20), note=clean(customer.note,500);
+    const name=account.name, phone=account.phone, email=account.email, address=clean(customer.address,600), startDate=clean(customer.startDate,20), note=clean(customer.note,500);
     const dateRangeMeal=duration==='single';
+    const durationDays=dateRangeMeal?Math.floor(Number(customer.durationDays)||0):0;
+    const endDate=dateRangeMeal?addCalendarDays(startDate,durationDays):'';
     if(!name || !phone || !address || !startDate) return res.status(400).json({error:'Please fill all required order details.'});
+    if(dateRangeMeal&&(!endDate||!Number.isInteger(durationDays)||durationDays<1||durationDays>366))return res.status(400).json({error:'Please enter a valid number of days (1–366).'});
     const servingDays=dateRangeMeal?countServingDays(startDate,endDate):0;
-    if(dateRangeMeal&&!servingDays)return res.status(400).json({error:'Please choose a valid date range of up to 366 days.'});
+    if(dateRangeMeal&&!servingDays)return res.status(400).json({error:'Please choose a valid start date and number of days.'});
     if(!phoneOk(phone)) return res.status(400).json({error:'Please enter a valid mobile number.'});
     const quantityNumber=Math.min(50,Math.max(1,Math.floor(Number(quantity)||1)));
     const base=plan[duration]*quantityNumber*(dateRangeMeal?servingDays:1), advanceDiscount=(duration==='monthly')?150:0, delivery=15, total=Math.max(0,base-advanceDiscount+delivery);
     const receipt=`TM-${Date.now()}`;
-    const order=await razorpay.orders.create({amount:total*100,currency:'INR',receipt,notes:{plan:plan.name,duration,customer_name:name,phone,startDate,endDate:dateRangeMeal?endDate:'',servingDays:String(servingDays)}});
-    res.json({orderId:order.id,amount:total*100,amountRupees:total,keyId:process.env.RAZORPAY_KEY_ID,planName:plan.name,duration,quantity:quantityNumber,base,advanceDiscount,delivery,servingDays:dateRangeMeal?servingDays:null,customer:{name,phone,email,address,startDate,endDate:dateRangeMeal?endDate:'',note}});
+    const order=await razorpay.orders.create({amount:total*100,currency:'INR',receipt,notes:{plan:plan.name,duration,customer_name:name,phone,startDate,endDate:dateRangeMeal?endDate:'',durationDays:String(durationDays||''),servingDays:String(servingDays)}});
+    res.json({orderId:order.id,amount:total*100,amountRupees:total,keyId:process.env.RAZORPAY_KEY_ID,planName:plan.name,duration,quantity:quantityNumber,base,advanceDiscount,delivery,servingDays:dateRangeMeal?servingDays:null,customer:{name,phone,email,address,startDate,endDate:dateRangeMeal?endDate:'',durationDays:durationDays||null,note}});
   } catch(e){ console.error(e); res.status(500).json({error:'Could not create payment order.'}); }
 });
 
@@ -415,7 +424,7 @@ app.post('/api/verify-payment', requireLogin, async (req,res)=>{
     let paymentStatus='unknown';
     if(razorpay){ try { const p=await razorpay.payments.fetch(razorpay_payment_id); paymentStatus=p.status; } catch(e){ console.error('Payment status lookup failed:',e.message); } }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
-    orderDetails.endDate=orderDetails.duration==='single'?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.endDate=orderDetails.duration==='single'?addCalendarDays(orderDetails.startDate,Math.floor(Number(orderDetails.durationDays)||0)):passEndDate(orderDetails.startDate,orderDetails.duration);
     orderDetails.servingDays=orderDetails.duration==='single'?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus,razorpay_order_id,razorpay_payment_id,orderDetails};
     if(normalizePhone(orderDetails.phone)!==req.customerPhone) return res.status(403).json({error:'Account mismatch. Please login again.'});

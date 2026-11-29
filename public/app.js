@@ -20,6 +20,8 @@ function selectPass(key,duration){
  const p=plans[key]; selected={key,duration,price:p[duration]};
  $('planKey').value=key; $('duration').value=duration;
  $('selectedPass').textContent=`${p.name} · ${duration==='single'?'Single':duration==='fifteen'?'15 Days':'Monthly (28 Days)'}`;
+ const dateRange=duration==='single' && ['breakfast','lunch','dinner'].includes(key);
+ $('endDateField').hidden=!dateRange; $('servingDaysHint').hidden=!dateRange; $('endDate').required=dateRange;
  updateQuantityPricing();
  $('order').scrollIntoView({behavior:'smooth'});
 }
@@ -27,22 +29,33 @@ function getQuantity(){
  const el=$('quantity'); const n=Math.floor(Number(el?.value||1));
  return Math.min(50,Math.max(1,n||1));
 }
+function countServingDays(startValue,endValue){
+ if(!startValue||!endValue||endValue<startValue)return 0;
+ const a=new Date(startValue+'T00:00:00Z'), b=new Date(endValue+'T00:00:00Z'); let count=0;
+ for(let d=new Date(a);d<=b;d.setUTCDate(d.getUTCDate()+1)){
+  if(d.getUTCDay()!==0){count++;continue;}
+  const day=d.getUTCDate(), last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+  if(!(day>=8&&day<=14)&&!(day+7>last))count++;
+ }
+ return count;
+}
+function isDateRangeMeal(){return selected.duration==='single'&&['breakfast','lunch','dinner'].includes(selected.key);}
 function updateQuantityPricing(){
  if(!selected.price)return;
- const qty=getQuantity();
- const base=selected.price*qty;
- const discount=selected.duration==='monthly'?150:0;
- $('selectedPrice').textContent=rupees(base);
- $('passAmount').textContent=rupees(base);
+ const qty=getQuantity(), rangeMeal=isDateRangeMeal(), days=rangeMeal?countServingDays($('startDate').value,$('endDate').value):1;
+ const base=selected.price*qty*(rangeMeal?days:1), discount=selected.duration==='monthly'?150:0;
+ $('selectedPrice').textContent=rupees(base); $('passAmount').textContent=rupees(base);
  $('discountAmount').textContent=discount?'-'+rupees(discount):rupees(0);
  $('grandTotal').textContent=rupees(Math.max(0,base-discount+30));
- const hint=$('quantityHint');
- if(hint) hint.textContent=selected.duration==='single'?'Single meal ke liye kitne log?':'Kitne logon ke liye pass chahiye?';
+ const hint=$('quantityHint'); if(hint)hint.textContent=rangeMeal?'Kitne logon ke liye meal chahiye?':'Kitne logon ke liye pass chahiye?';
+ const servingHint=$('servingDaysHint'); if(servingHint)servingHint.textContent=rangeMeal?(days?days+' serving days (2nd aur last Sunday chhodkar)':'Start Date aur End Date select karein'):'';
 }
 $('quantity')?.addEventListener('input',updateQuantityPricing);
-
-const start=$('startDate');
-if(start) start.min=new Date().toISOString().split('T')[0];
+const start=$('startDate'), end=$('endDate');
+const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+if(start)start.min=today;
+if(start)start.addEventListener('change',()=>{if(end){end.min=start.value||today;if(end.value&&end.value<start.value)end.value='';}updateQuantityPricing();});
+if(end)end.addEventListener('change',updateQuantityPricing);
 const nameEl=$('name'),phoneEl=$('phone'),emailEl=$('email'),addressEl=$('address');
 
 $('orderForm')?.addEventListener('submit',async e=>{
@@ -51,14 +64,15 @@ $('orderForm')?.addEventListener('submit',async e=>{
  const auth=await fetch('/api/me');
  if(!auth.ok){setStatus('Please login to continue.','status error');openAccountModal();return;}
  setStatus('Creating secure payment...');
- const customer={name:nameEl.value.trim(),phone:phoneEl.value.trim(),email:emailEl.value.trim(),address:addressEl.value.trim(),startDate:start.value,note:''};
+ const customer={name:nameEl.value.trim(),phone:phoneEl.value.trim(),email:emailEl.value.trim(),address:addressEl.value.trim(),startDate:start.value,endDate:isDateRangeMeal()?end.value:'',note:''};
+ if(isDateRangeMeal()&&(!customer.endDate||customer.endDate<customer.startDate)){setStatus('Please select a valid End Date.','status error');return;}
  try{
   const res=await fetch('/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planKey:selected.key,duration:selected.duration,quantity:getQuantity(),customer})});
   const out=await res.json(); if(!res.ok) throw new Error(out.error||'Unable to create payment order.');
   const options={key:out.keyId,amount:out.amount,currency:'INR',name:'Tiffin Mart',description:`${out.planName} - ${out.duration}`,order_id:out.orderId,prefill:{name:customer.name,email:customer.email,contact:customer.phone},notes:{address:customer.address},theme:{color:'#2e7d32'},
    handler:async response=>{
     setStatus('Verifying payment...');
-    const orderDetails={...customer,planKey:selected.key,planName:out.planName,duration:out.duration,quantity:out.quantity,base:out.base,discount:out.advanceDiscount,delivery:out.delivery,total:out.amountRupees};
+    const orderDetails={...customer,planKey:selected.key,planName:out.planName,duration:out.duration,quantity:out.quantity,base:out.base,discount:out.advanceDiscount,delivery:out.delivery,total:out.amountRupees,servingDays:out.servingDays||null};
     const nativePayment=Boolean(window.__tmNativePayment);
     const verifyEndpoint=nativePayment?'/api/verify-native-payment':'/api/verify-payment';
     const verifyPayload=nativePayment?{razorpay_order_id:response.razorpay_order_id,razorpay_payment_id:response.razorpay_payment_id,orderDetails}:{...response,orderDetails};

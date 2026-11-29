@@ -21,7 +21,7 @@ function selectPass(key,duration){
  $('planKey').value=key; $('duration').value=duration;
  $('selectedPass').textContent=`${p.name} · ${duration==='single'?'Single':duration==='fifteen'?'15 Days':'Monthly (28 Days)'}`;
  const dateRange=duration==='single';
- $('endDateField').hidden=!dateRange; $('servingDaysHint').hidden=!dateRange; $('endDate').required=dateRange;
+ $('durationDaysField').hidden=!dateRange; $('servingDaysHint').hidden=!dateRange; $('durationDays').required=dateRange;
  updateQuantityPricing();
  $('order').scrollIntoView({behavior:'smooth'});
 }
@@ -40,22 +40,30 @@ function countServingDays(startValue,endValue){
  return count;
 }
 function isDateRangeMeal(){return selected.duration==='single';}
+function getDurationDays(){const n=Math.floor(Number($('durationDays')?.value||1));return Math.min(366,Math.max(1,n||1));}
+function addCalendarDays(startValue,days){
+ if(!startValue)return '';
+ const d=new Date(startValue+'T00:00:00Z'); if(!Number.isFinite(d.getTime()))return '';
+ d.setUTCDate(d.getUTCDate()+days-1);
+ return d.toISOString().slice(0,10);
+}
 function updateQuantityPricing(){
  if(!selected.price)return;
- const qty=getQuantity(), rangeMeal=isDateRangeMeal(), days=rangeMeal?countServingDays($('startDate').value,$('endDate').value):1;
+ const qty=getQuantity(), rangeMeal=isDateRangeMeal(), endDate=rangeMeal?addCalendarDays($('startDate').value,getDurationDays()):'';
+ const days=rangeMeal&&endDate?countServingDays($('startDate').value,endDate):1;
  const base=selected.price*qty*(rangeMeal?days:1), discount=selected.duration==='monthly'?150:0;
  $('selectedPrice').textContent=rupees(base); $('passAmount').textContent=rupees(base);
  $('discountAmount').textContent=discount?'-'+rupees(discount):rupees(0);
  $('grandTotal').textContent=rupees(Math.max(0,base-discount+15));
  const hint=$('quantityHint'); if(hint)hint.textContent=rangeMeal?'Kitne logon ke liye meal chahiye?':'Kitne logon ke liye pass chahiye?';
- const servingHint=$('servingDaysHint'); if(servingHint)servingHint.textContent=rangeMeal?(days?days+' serving days (2nd aur last Sunday chhodkar)':'Start Date aur End Date select karein'):'';
+ const servingHint=$('servingDaysHint'); if(servingHint)servingHint.textContent=rangeMeal?(endDate?days+' serving days · End date: '+endDate+' (2nd aur last Sunday chhodkar)':'Start Date select karein'):'';
 }
 $('quantity')?.addEventListener('input',updateQuantityPricing);
-const start=$('startDate'), end=$('endDate');
+$('durationDays')?.addEventListener('input',updateQuantityPricing);
+const start=$('startDate');
 const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 if(start)start.min=today;
-if(start)start.addEventListener('change',()=>{if(end){end.min=start.value||today;if(end.value&&end.value<start.value)end.value='';}updateQuantityPricing();});
-if(end)end.addEventListener('change',updateQuantityPricing);
+if(start)start.addEventListener('change',updateQuantityPricing);
 const nameEl=$('name'),phoneEl=$('phone'),emailEl=$('email'),addressEl=$('address');
 
 $('orderForm')?.addEventListener('submit',async e=>{
@@ -64,8 +72,9 @@ $('orderForm')?.addEventListener('submit',async e=>{
  const auth=await fetch('/api/me');
  if(!auth.ok){setStatus('Please login to continue.','status error');openAccountModal();return;}
  setStatus('Creating secure payment...');
- const customer={name:nameEl.value.trim(),phone:phoneEl.value.trim(),email:emailEl.value.trim(),address:addressEl.value.trim(),foodType:$('foodType')?.value==='Non-Veg'?'Non-Veg':'Veg',startDate:start.value,endDate:isDateRangeMeal()?end.value:'',note:''};
- if(isDateRangeMeal()&&(!customer.endDate||customer.endDate<customer.startDate)){setStatus('Please select a valid End Date.','status error');return;}
+ const durationDays=isDateRangeMeal()?getDurationDays():null;
+ const customer={name:nameEl.value.trim(),phone:phoneEl.value.trim(),email:emailEl.value.trim(),address:addressEl.value.trim(),foodType:$('foodType')?.value==='Non-Veg'?'Non-Veg':'Veg',startDate:start.value,durationDays,endDate:isDateRangeMeal()?addCalendarDays(start.value,durationDays):'',note:''};
+ if(isDateRangeMeal()&&(!customer.startDate||!durationDays||!customer.endDate)){setStatus('Please enter Start Date and valid number of days.','status error');return;}
  try{
   const res=await fetch('/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planKey:selected.key,duration:selected.duration,quantity:getQuantity(),customer})});
   const out=await res.json(); if(!res.ok) throw new Error(out.error||'Unable to create payment order.');

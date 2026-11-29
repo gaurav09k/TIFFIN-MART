@@ -451,7 +451,7 @@ app.post('/api/verify-native-payment', requireLogin, async (req,res)=>{
       return res.json({ok:true,confirmationId:existing.confirmationId,paymentStatus:existing.paymentStatus,invoiceUrl});
     }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
-    orderDetails.endDate=orderDetails.duration==='single'?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.endDate=orderDetails.duration==='single'?addCalendarDays(orderDetails.startDate,Math.floor(Number(orderDetails.durationDays)||0)):passEndDate(orderDetails.startDate,orderDetails.duration);
     orderDetails.servingDays=orderDetails.duration==='single'?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus:payment.status,razorpay_order_id,razorpay_payment_id,orderDetails};
     saveOrder(order);

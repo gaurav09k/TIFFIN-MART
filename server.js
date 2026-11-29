@@ -181,8 +181,8 @@ function buildInvoicePdf(order) {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
       const money = n => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`;
-      const duration = d.duration === 'single' ? `Single · ${Number(d.durationDays)||servingDays} Days` : d.duration === 'fifteen' ? '15 Days' : 'Monthly';
       const servingDays = Number(d.servingDays) || (d.duration === 'single' ? countServingDays(d.startDate,d.endDate) : d.duration === 'fifteen' ? 15 : d.duration === 'monthly' ? 28 : 1);
+      const duration = d.duration === 'single' ? `Single · ${Number(d.durationDays)||servingDays} Days` : d.duration === 'fifteen' ? '15 Days' : 'Monthly';
       const green = '#2e7d32', navy = '#142746', orange = '#f79300', light = '#f4f8f2', grey = '#667085';
       doc.roundedRect(42,38,511,82,14).fill(green);
       doc.fillColor('#fff').fontSize(23).font('Helvetica-Bold').text('TIFFIN MART',62,55);
@@ -195,7 +195,7 @@ function buildInvoicePdf(order) {
       doc.text(`Payment ID: ${order.razorpay_payment_id || '-'}`,300,y); y+=16;
       doc.text(`Payment Date: ${new Date(order.paidAt).toLocaleString('en-IN')}`,42,y);
       doc.fillColor(green).font('Helvetica-Bold').text('PAID',480,y,{width:73,align:'right'});
-      y+=30; doc.roundedRect(42,y,511,150,10).fill(light);
+      y+=30; doc.roundedRect(42,y,511,170,10).fill(light);
       doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('CUSTOMER DETAILS',58,y+15);
       doc.fillColor('#182230').fontSize(10).font('Helvetica');
       doc.text(`Name: ${d.name || '-'}`,58,y+38); doc.text(`Mobile: ${d.phone || '-'}`,300,y+38);
@@ -203,8 +203,9 @@ function buildInvoicePdf(order) {
        doc.text(`End Date: ${d.endDate || passEndDate(d.startDate,d.duration) || '-'}`,58,y+78);
       doc.text(`People / Quantity: ${Math.max(1, Number(d.quantity || 1))}`,300,y+78);
       doc.text(`Serving Days: ${servingDays || '-'}`,58,y+98);
+      doc.text(`Food Preference: ${d.foodType === 'Non-Veg' ? 'Non-Veg' : 'Veg'}`,300,y+98);
       doc.text(`Address: ${d.address || '-'}`,58,y+118,{width:470});
-      y+=176; doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('ORDER SUMMARY',42,y); y+=18;
+      y+=196; doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('ORDER SUMMARY',42,y); y+=18;
       doc.roundedRect(42,y,511,30,7).fill(navy); doc.fillColor('#fff').fontSize(9).font('Helvetica-Bold');
       doc.text('PASS',55,y+10); doc.text('DURATION',280,y+10); doc.text('AMOUNT',465,y+10,{width:75,align:'right'});
       y+=30; doc.fillColor('#182230').roundedRect(42,y,511,45,7).fill('#fff'); doc.fillColor('#182230').fontSize(9).font('Helvetica');

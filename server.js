@@ -131,6 +131,17 @@ function passEndDate(startDate, duration) {
   return `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,'0')}-${String(start.getDate()).padStart(2,'0')}`;
 }
 
+function countServingDays(startDate,endDate){
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(endDate)||endDate<startDate)return 0;
+  const a=new Date(startDate+'T00:00:00Z'),b=new Date(endDate+'T00:00:00Z');
+  if(!Number.isFinite(a.getTime())||!Number.isFinite(b.getTime())||(b-a)/86400000>366)return 0;
+  let count=0;for(let d=new Date(a);d<=b;d.setUTCDate(d.getUTCDate()+1)){
+    if(d.getUTCDay()!==0){count++;continue;}
+    const day=d.getUTCDate(),last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+    if(!(day>=8&&day<=14)&&!(day+7>last))count++;
+  }return count;
+}
+
 function postJson(url, body) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
@@ -375,14 +386,17 @@ app.post('/api/create-order', requireLogin, async (req,res)=>{
     if(!plan || !['single','fifteen','monthly'].includes(duration)) return res.status(400).json({error:'Invalid pass selected.'});
     const account=readCustomers().find(c=>c.phone===req.customerPhone);
     if(!account) return res.status(401).json({error:'Please create an account or login first.'});
-    const name=account.name, phone=account.phone, email=account.email, address=clean(customer.address,600), startDate=clean(customer.startDate,20), note=clean(customer.note,500);
+    const name=account.name, phone=account.phone, email=account.email, address=clean(customer.address,600), startDate=clean(customer.startDate,20), endDate=clean(customer.endDate,20), note=clean(customer.note,500);
+    const dateRangeMeal=duration==='single'&&['breakfast','lunch','dinner'].includes(planKey);
     if(!name || !phone || !address || !startDate) return res.status(400).json({error:'Please fill all required order details.'});
+    const servingDays=dateRangeMeal?countServingDays(startDate,endDate):0;
+    if(dateRangeMeal&&!servingDays)return res.status(400).json({error:'Please choose a valid date range of up to 366 days.'});
     if(!phoneOk(phone)) return res.status(400).json({error:'Please enter a valid mobile number.'});
     const quantityNumber=Math.min(50,Math.max(1,Math.floor(Number(quantity)||1)));
-    const base=plan[duration]*quantityNumber, advanceDiscount=(duration==='monthly')?150:0, delivery=30, total=Math.max(0,base-advanceDiscount+delivery);
+    const base=plan[duration]*quantityNumber*(dateRangeMeal?servingDays:1), advanceDiscount=(duration==='monthly')?150:0, delivery=30, total=Math.max(0,base-advanceDiscount+delivery);
     const receipt=`TM-${Date.now()}`;
-    const order=await razorpay.orders.create({amount:total*100,currency:'INR',receipt,notes:{plan:plan.name,duration,customer_name:name,phone}});
-    res.json({orderId:order.id,amount:total*100,amountRupees:total,keyId:process.env.RAZORPAY_KEY_ID,planName:plan.name,duration,quantity:quantityNumber,base,advanceDiscount,delivery,customer:{name,phone,email,address,startDate,note}});
+    const order=await razorpay.orders.create({amount:total*100,currency:'INR',receipt,notes:{plan:plan.name,duration,customer_name:name,phone,startDate,endDate:dateRangeMeal?endDate:'',servingDays:String(servingDays)}});
+    res.json({orderId:order.id,amount:total*100,amountRupees:total,keyId:process.env.RAZORPAY_KEY_ID,planName:plan.name,duration,quantity:quantityNumber,base,advanceDiscount,delivery,servingDays:dateRangeMeal?servingDays:null,customer:{name,phone,email,address,startDate,endDate:dateRangeMeal?endDate:'',note}});
   } catch(e){ console.error(e); res.status(500).json({error:'Could not create payment order.'}); }
 });
 
@@ -398,7 +412,7 @@ app.post('/api/verify-payment', requireLogin, async (req,res)=>{
     let paymentStatus='unknown';
     if(razorpay){ try { const p=await razorpay.payments.fetch(razorpay_payment_id); paymentStatus=p.status; } catch(e){ console.error('Payment status lookup failed:',e.message); } }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
-    orderDetails.endDate=passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.endDate=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus,razorpay_order_id,razorpay_payment_id,orderDetails};
     if(normalizePhone(orderDetails.phone)!==req.customerPhone) return res.status(403).json({error:'Account mismatch. Please login again.'});
     saveOrder(order);
@@ -424,7 +438,7 @@ app.post('/api/verify-native-payment', requireLogin, async (req,res)=>{
       return res.json({ok:true,confirmationId:existing.confirmationId,paymentStatus:existing.paymentStatus,invoiceUrl});
     }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
-    orderDetails.endDate=passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.endDate=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus:payment.status,razorpay_order_id,razorpay_payment_id,orderDetails};
     saveOrder(order);
     await Promise.allSettled([notifyGoogleSheet(order),notifyEmail(order)]);

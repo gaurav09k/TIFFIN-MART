@@ -396,7 +396,7 @@ app.post('/api/create-order', requireLogin, async (req,res)=>{
     if(dateRangeMeal&&!servingDays)return res.status(400).json({error:'Please choose a valid date range of up to 366 days.'});
     if(!phoneOk(phone)) return res.status(400).json({error:'Please enter a valid mobile number.'});
     const quantityNumber=Math.min(50,Math.max(1,Math.floor(Number(quantity)||1)));
-    const base=plan[duration]*quantityNumber*(dateRangeMeal?servingDays:1), advanceDiscount=(duration==='monthly')?150:0, delivery=30, total=Math.max(0,base-advanceDiscount+delivery);
+    const base=plan[duration]*quantityNumber*(dateRangeMeal?servingDays:1), advanceDiscount=(duration==='monthly')?150:0, delivery=15, total=Math.max(0,base-advanceDiscount+delivery);
     const receipt=`TM-${Date.now()}`;
     const order=await razorpay.orders.create({amount:total*100,currency:'INR',receipt,notes:{plan:plan.name,duration,customer_name:name,phone,startDate,endDate:dateRangeMeal?endDate:'',servingDays:String(servingDays)}});
     res.json({orderId:order.id,amount:total*100,amountRupees:total,keyId:process.env.RAZORPAY_KEY_ID,planName:plan.name,duration,quantity:quantityNumber,base,advanceDiscount,delivery,servingDays:dateRangeMeal?servingDays:null,customer:{name,phone,email,address,startDate,endDate:dateRangeMeal?endDate:'',note}});

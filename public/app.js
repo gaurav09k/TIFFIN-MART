@@ -64,7 +64,7 @@ $('orderForm')?.addEventListener('submit',async e=>{
  const auth=await fetch('/api/me');
  if(!auth.ok){setStatus('Please login to continue.','status error');openAccountModal();return;}
  setStatus('Creating secure payment...');
- const customer={name:nameEl.value.trim(),phone:phoneEl.value.trim(),email:emailEl.value.trim(),address:addressEl.value.trim(),startDate:start.value,endDate:isDateRangeMeal()?end.value:'',note:''};
+ const customer={name:nameEl.value.trim(),phone:phoneEl.value.trim(),email:emailEl.value.trim(),address:addressEl.value.trim(),foodType:$('foodType')?.value==='Non-Veg'?'Non-Veg':'Veg',startDate:start.value,endDate:isDateRangeMeal()?end.value:'',note:''};
  if(isDateRangeMeal()&&(!customer.endDate||customer.endDate<customer.startDate)){setStatus('Please select a valid End Date.','status error');return;}
  try{
   const res=await fetch('/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planKey:selected.key,duration:selected.duration,quantity:getQuantity(),customer})});

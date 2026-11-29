@@ -194,8 +194,9 @@ function buildInvoicePdf(order) {
       doc.text(`Name: ${d.name || '-'}`,58,y+38); doc.text(`Mobile: ${d.phone || '-'}`,300,y+38);
       doc.text(`Email: ${d.email || '-'}`,58,y+58); doc.text(`Start Date: ${d.startDate || '-'}`,300,y+58);
        doc.text(`End Date: ${d.endDate || passEndDate(d.startDate,d.duration) || '-'}`,58,y+78);
-      doc.text(`Address: ${d.address || '-'}`,300,y+78,{width:245});
-      y+=138; doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('ORDER SUMMARY',42,y); y+=18;
+      doc.text(`People / Quantity: ${Math.max(1, Number(d.quantity || 1))}`,300,y+78);
+      doc.text(`Address: ${d.address || '-'}`,58,y+98,{width:470});
+      y+=158; doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('ORDER SUMMARY',42,y); y+=18;
       doc.roundedRect(42,y,511,30,7).fill(navy); doc.fillColor('#fff').fontSize(9).font('Helvetica-Bold');
       doc.text('PASS',55,y+10); doc.text('DURATION',280,y+10); doc.text('AMOUNT',465,y+10,{width:75,align:'right'});
       y+=30; doc.fillColor('#182230').roundedRect(42,y,511,45,7).fill('#fff'); doc.fillColor('#182230').fontSize(9).font('Helvetica');
@@ -487,7 +488,8 @@ app.get('/api/admin/summary',(req,res)=>{
     const last=cos[0]; const d=last?.orderDetails||{};
     return {name:c.name,phone:c.phone,email:c.email,createdAt:c.createdAt,loginCount:Number(c.loginCount||0),lastLoginAt:c.lastLoginAt,orders:cos.length,lastOrderId:last?.confirmationId||null,lastPass:d.planName||null,lastStartDate:d.startDate||null,lastEndDate:d.endDate||passEndDate(d.startDate,d.duration),lastAmount:d.total||null};
   }).sort((a,b)=>new Date(b.lastLoginAt||b.createdAt)-new Date(a.lastLoginAt||a.createdAt));
-  res.json({ok:true,stats:{customers:customers.length,totalLogins:customers.reduce((n,c)=>n+Number(c.loginCount||0),0),paidOrders:orders.length,passBuyers:buyers.size,revenue},customers:customerRows});
+  const orderRows=orders.slice().sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).map(order=>{const d=order.orderDetails||{};return {confirmationId:order.confirmationId,paidAt:order.paidAt,name:d.name||'-',phone:d.phone||'-',email:d.email||'-',address:d.address||'-',planName:d.planName||'-',duration:d.duration||'-',quantity:Math.max(1,Number(d.quantity||1)),startDate:d.startDate||'-',endDate:d.endDate||passEndDate(d.startDate,d.duration)||'-',base:Number(d.base||0),discount:Number(d.discount||0),delivery:Number(d.delivery||0),total:Number(d.total||0),paymentStatus:order.paymentStatus||order.status||'unknown',paymentId:order.razorpay_payment_id||'-',invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};});
+  res.json({ok:true,stats:{customers:customers.length,totalLogins:customers.reduce((n,c)=>n+Number(c.loginCount||0),0),paidOrders:orders.length,passBuyers:buyers.size,revenue},customers:customerRows,orders:orderRows});
 });
 
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));

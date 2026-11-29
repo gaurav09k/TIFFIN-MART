@@ -176,7 +176,7 @@ function buildInvoicePdf(order) {
       doc.on('error', reject);
       const money = n => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`;
       const duration = d.duration === 'single' ? 'Single' : d.duration === 'fifteen' ? '15 Days' : 'Monthly';
-      const servingDays = Number(d.servingDays) || (d.duration === 'single' && ['breakfast','lunch','dinner'].includes(d.planKey) ? countServingDays(d.startDate,d.endDate) : d.duration === 'fifteen' ? 15 : d.duration === 'monthly' ? 28 : 1);
+      const servingDays = Number(d.servingDays) || (d.duration === 'single' ? countServingDays(d.startDate,d.endDate) : d.duration === 'fifteen' ? 15 : d.duration === 'monthly' ? 28 : 1);
       const green = '#2e7d32', navy = '#142746', orange = '#f79300', light = '#f4f8f2', grey = '#667085';
       doc.roundedRect(42,38,511,82,14).fill(green);
       doc.fillColor('#fff').fontSize(23).font('Helvetica-Bold').text('TIFFIN MART',62,55);
@@ -346,7 +346,7 @@ app.get('/api/my-orders',requireLogin,(req,res)=>{
     const d=order.orderDetails||{}; const endDate=d.endDate||passEndDate(d.startDate,d.duration);
     const end=new Date(`${endDate}T00:00:00`);
     const today=new Date(); today.setHours(0,0,0,0);
-    return {confirmationId:order.confirmationId,status:order.status,paymentStatus:order.paymentStatus,paidAt:order.paidAt,planName:d.planName,duration:d.duration,startDate:d.startDate,endDate,servingDays:Number(d.servingDays)|| (d.duration==='single'&&['breakfast','lunch','dinner'].includes(d.planKey)?countServingDays(d.startDate,endDate):d.duration==='fifteen'?15:d.duration==='monthly'?28:1),remainingDays:Math.max(0,Math.ceil((end-today)/86400000)),total:d.total,address:d.address,invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};
+    return {confirmationId:order.confirmationId,status:order.status,paymentStatus:order.paymentStatus,paidAt:order.paidAt,planName:d.planName,duration:d.duration,startDate:d.startDate,endDate,servingDays:Number(d.servingDays)|| (d.duration==='single'?countServingDays(d.startDate,endDate):d.duration==='fifteen'?15:d.duration==='monthly'?28:1),remainingDays:Math.max(0,Math.ceil((end-today)/86400000)),total:d.total,address:d.address,invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};
   });
   res.json({orders:out});
 });
@@ -390,7 +390,7 @@ app.post('/api/create-order', requireLogin, async (req,res)=>{
     const account=readCustomers().find(c=>c.phone===req.customerPhone);
     if(!account) return res.status(401).json({error:'Please create an account or login first.'});
     const name=account.name, phone=account.phone, email=account.email, address=clean(customer.address,600), startDate=clean(customer.startDate,20), endDate=clean(customer.endDate,20), note=clean(customer.note,500);
-    const dateRangeMeal=duration==='single'&&['breakfast','lunch','dinner'].includes(planKey);
+    const dateRangeMeal=duration==='single';
     if(!name || !phone || !address || !startDate) return res.status(400).json({error:'Please fill all required order details.'});
     const servingDays=dateRangeMeal?countServingDays(startDate,endDate):0;
     if(dateRangeMeal&&!servingDays)return res.status(400).json({error:'Please choose a valid date range of up to 366 days.'});
@@ -415,8 +415,8 @@ app.post('/api/verify-payment', requireLogin, async (req,res)=>{
     let paymentStatus='unknown';
     if(razorpay){ try { const p=await razorpay.payments.fetch(razorpay_payment_id); paymentStatus=p.status; } catch(e){ console.error('Payment status lookup failed:',e.message); } }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
-    orderDetails.endDate=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
-    orderDetails.servingDays=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
+    orderDetails.endDate=orderDetails.duration==='single'?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.servingDays=orderDetails.duration==='single'?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus,razorpay_order_id,razorpay_payment_id,orderDetails};
     if(normalizePhone(orderDetails.phone)!==req.customerPhone) return res.status(403).json({error:'Account mismatch. Please login again.'});
     saveOrder(order);
@@ -442,8 +442,8 @@ app.post('/api/verify-native-payment', requireLogin, async (req,res)=>{
       return res.json({ok:true,confirmationId:existing.confirmationId,paymentStatus:existing.paymentStatus,invoiceUrl});
     }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
-    orderDetails.endDate=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
-    orderDetails.servingDays=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
+    orderDetails.endDate=orderDetails.duration==='single'?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.servingDays=orderDetails.duration==='single'?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus:payment.status,razorpay_order_id,razorpay_payment_id,orderDetails};
     saveOrder(order);
     await Promise.allSettled([notifyGoogleSheet(order),notifyEmail(order)]);
@@ -492,7 +492,7 @@ app.get('/api/admin/summary',(req,res)=>{
     const last=cos[0]; const d=last?.orderDetails||{};
     return {name:c.name,phone:c.phone,email:c.email,createdAt:c.createdAt,loginCount:Number(c.loginCount||0),lastLoginAt:c.lastLoginAt,orders:cos.length,lastOrderId:last?.confirmationId||null,lastPass:d.planName||null,lastStartDate:d.startDate||null,lastEndDate:d.endDate||passEndDate(d.startDate,d.duration),lastAmount:d.total||null};
   }).sort((a,b)=>new Date(b.lastLoginAt||b.createdAt)-new Date(a.lastLoginAt||a.createdAt));
-  const orderRows=orders.slice().sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).map(order=>{const d=order.orderDetails||{};return {confirmationId:order.confirmationId,paidAt:order.paidAt,name:d.name||'-',phone:d.phone||'-',email:d.email||'-',address:d.address||'-',planName:d.planName||'-',duration:d.duration||'-',quantity:Math.max(1,Number(d.quantity||1)),startDate:d.startDate||'-',endDate:d.endDate||passEndDate(d.startDate,d.duration)||'-',servingDays:Number(d.servingDays)||(d.duration==='single'&&['breakfast','lunch','dinner'].includes(d.planKey)?countServingDays(d.startDate,d.endDate):d.duration==='fifteen'?15:d.duration==='monthly'?28:1),base:Number(d.base||0),discount:Number(d.discount||0),delivery:Number(d.delivery||0),total:Number(d.total||0),paymentStatus:order.paymentStatus||order.status||'unknown',paymentId:order.razorpay_payment_id||'-',invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};});
+  const orderRows=orders.slice().sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).map(order=>{const d=order.orderDetails||{};return {confirmationId:order.confirmationId,paidAt:order.paidAt,name:d.name||'-',phone:d.phone||'-',email:d.email||'-',address:d.address||'-',planName:d.planName||'-',duration:d.duration||'-',quantity:Math.max(1,Number(d.quantity||1)),startDate:d.startDate||'-',endDate:d.endDate||passEndDate(d.startDate,d.duration)||'-',servingDays:Number(d.servingDays)||(d.duration==='single'?countServingDays(d.startDate,d.endDate):d.duration==='fifteen'?15:d.duration==='monthly'?28:1),base:Number(d.base||0),discount:Number(d.discount||0),delivery:Number(d.delivery||0),total:Number(d.total||0),paymentStatus:order.paymentStatus||order.status||'unknown',paymentId:order.razorpay_payment_id||'-',invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};});
   res.json({ok:true,stats:{customers:customers.length,totalLogins:customers.reduce((n,c)=>n+Number(c.loginCount||0),0),paidOrders:orders.length,passBuyers:buyers.size,revenue},customers:customerRows,orders:orderRows});
 });
 

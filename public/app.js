@@ -46,7 +46,7 @@ function updateQuantityPricing(){
  const base=selected.price*qty*(rangeMeal?days:1), discount=selected.duration==='monthly'?150:0;
  $('selectedPrice').textContent=rupees(base); $('passAmount').textContent=rupees(base);
  $('discountAmount').textContent=discount?'-'+rupees(discount):rupees(0);
- $('grandTotal').textContent=rupees(Math.max(0,base-discount+30));
+ $('grandTotal').textContent=rupees(Math.max(0,base-discount+15));
  const hint=$('quantityHint'); if(hint)hint.textContent=rangeMeal?'Kitne logon ke liye meal chahiye?':'Kitne logon ke liye pass chahiye?';
  const servingHint=$('servingDaysHint'); if(servingHint)servingHint.textContent=rangeMeal?(days?days+' serving days (2nd aur last Sunday chhodkar)':'Start Date aur End Date select karein'):'';
 }

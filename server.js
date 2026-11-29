@@ -188,7 +188,7 @@ function buildInvoicePdf(order) {
       doc.text(`Payment ID: ${order.razorpay_payment_id || '-'}`,300,y); y+=16;
       doc.text(`Payment Date: ${new Date(order.paidAt).toLocaleString('en-IN')}`,42,y);
       doc.fillColor(green).font('Helvetica-Bold').text('PAID',480,y,{width:73,align:'right'});
-      y+=30; doc.roundedRect(42,y,511,112,10).fill(light);
+      y+=30; doc.roundedRect(42,y,511,132,10).fill(light);
       doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('CUSTOMER DETAILS',58,y+15);
       doc.fillColor('#182230').fontSize(10).font('Helvetica');
       doc.text(`Name: ${d.name || '-'}`,58,y+38); doc.text(`Mobile: ${d.phone || '-'}`,300,y+38);

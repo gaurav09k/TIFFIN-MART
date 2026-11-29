@@ -176,6 +176,7 @@ function buildInvoicePdf(order) {
       doc.on('error', reject);
       const money = n => `Rs. ${Number(n || 0).toLocaleString('en-IN')}`;
       const duration = d.duration === 'single' ? 'Single' : d.duration === 'fifteen' ? '15 Days' : 'Monthly';
+      const servingDays = Number(d.servingDays) || (d.duration === 'single' && ['breakfast','lunch','dinner'].includes(d.planKey) ? countServingDays(d.startDate,d.endDate) : d.duration === 'fifteen' ? 15 : d.duration === 'monthly' ? 28 : 1);
       const green = '#2e7d32', navy = '#142746', orange = '#f79300', light = '#f4f8f2', grey = '#667085';
       doc.roundedRect(42,38,511,82,14).fill(green);
       doc.fillColor('#fff').fontSize(23).font('Helvetica-Bold').text('TIFFIN MART',62,55);
@@ -188,15 +189,16 @@ function buildInvoicePdf(order) {
       doc.text(`Payment ID: ${order.razorpay_payment_id || '-'}`,300,y); y+=16;
       doc.text(`Payment Date: ${new Date(order.paidAt).toLocaleString('en-IN')}`,42,y);
       doc.fillColor(green).font('Helvetica-Bold').text('PAID',480,y,{width:73,align:'right'});
-      y+=30; doc.roundedRect(42,y,511,132,10).fill(light);
+      y+=30; doc.roundedRect(42,y,511,150,10).fill(light);
       doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('CUSTOMER DETAILS',58,y+15);
       doc.fillColor('#182230').fontSize(10).font('Helvetica');
       doc.text(`Name: ${d.name || '-'}`,58,y+38); doc.text(`Mobile: ${d.phone || '-'}`,300,y+38);
       doc.text(`Email: ${d.email || '-'}`,58,y+58); doc.text(`Start Date: ${d.startDate || '-'}`,300,y+58);
        doc.text(`End Date: ${d.endDate || passEndDate(d.startDate,d.duration) || '-'}`,58,y+78);
       doc.text(`People / Quantity: ${Math.max(1, Number(d.quantity || 1))}`,300,y+78);
-      doc.text(`Address: ${d.address || '-'}`,58,y+98,{width:470});
-      y+=158; doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('ORDER SUMMARY',42,y); y+=18;
+      doc.text(`Serving Days: ${servingDays || '-'}`,58,y+98);
+      doc.text(`Address: ${d.address || '-'}`,58,y+118,{width:470});
+      y+=176; doc.fillColor(navy).fontSize(11).font('Helvetica-Bold').text('ORDER SUMMARY',42,y); y+=18;
       doc.roundedRect(42,y,511,30,7).fill(navy); doc.fillColor('#fff').fontSize(9).font('Helvetica-Bold');
       doc.text('PASS',55,y+10); doc.text('DURATION',280,y+10); doc.text('AMOUNT',465,y+10,{width:75,align:'right'});
       y+=30; doc.fillColor('#182230').roundedRect(42,y,511,45,7).fill('#fff'); doc.fillColor('#182230').fontSize(9).font('Helvetica');
@@ -344,7 +346,7 @@ app.get('/api/my-orders',requireLogin,(req,res)=>{
     const d=order.orderDetails||{}; const endDate=d.endDate||passEndDate(d.startDate,d.duration);
     const end=new Date(`${endDate}T00:00:00`);
     const today=new Date(); today.setHours(0,0,0,0);
-    return {confirmationId:order.confirmationId,status:order.status,paymentStatus:order.paymentStatus,paidAt:order.paidAt,planName:d.planName,duration:d.duration,startDate:d.startDate,endDate,remainingDays:Math.max(0,Math.ceil((end-today)/86400000)),total:d.total,address:d.address,invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};
+    return {confirmationId:order.confirmationId,status:order.status,paymentStatus:order.paymentStatus,paidAt:order.paidAt,planName:d.planName,duration:d.duration,startDate:d.startDate,endDate,servingDays:Number(d.servingDays)|| (d.duration==='single'&&['breakfast','lunch','dinner'].includes(d.planKey)?countServingDays(d.startDate,endDate):d.duration==='fifteen'?15:d.duration==='monthly'?28:1),remainingDays:Math.max(0,Math.ceil((end-today)/86400000)),total:d.total,address:d.address,invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};
   });
   res.json({orders:out});
 });
@@ -414,6 +416,7 @@ app.post('/api/verify-payment', requireLogin, async (req,res)=>{
     if(razorpay){ try { const p=await razorpay.payments.fetch(razorpay_payment_id); paymentStatus=p.status; } catch(e){ console.error('Payment status lookup failed:',e.message); } }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
     orderDetails.endDate=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.servingDays=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus,razorpay_order_id,razorpay_payment_id,orderDetails};
     if(normalizePhone(orderDetails.phone)!==req.customerPhone) return res.status(403).json({error:'Account mismatch. Please login again.'});
     saveOrder(order);
@@ -440,6 +443,7 @@ app.post('/api/verify-native-payment', requireLogin, async (req,res)=>{
     }
     const confirmationId=`TM-${Date.now().toString().slice(-8)}`;
     orderDetails.endDate=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?clean(orderDetails.endDate,20):passEndDate(orderDetails.startDate,orderDetails.duration);
+    orderDetails.servingDays=orderDetails.duration==='single'&&['breakfast','lunch','dinner'].includes(orderDetails.planKey)?countServingDays(orderDetails.startDate,orderDetails.endDate):orderDetails.duration==='fifteen'?15:orderDetails.duration==='monthly'?28:1;
     const order={confirmationId,paidAt:new Date().toISOString(),status:'paid',paymentStatus:payment.status,razorpay_order_id,razorpay_payment_id,orderDetails};
     saveOrder(order);
     await Promise.allSettled([notifyGoogleSheet(order),notifyEmail(order)]);
@@ -488,7 +492,7 @@ app.get('/api/admin/summary',(req,res)=>{
     const last=cos[0]; const d=last?.orderDetails||{};
     return {name:c.name,phone:c.phone,email:c.email,createdAt:c.createdAt,loginCount:Number(c.loginCount||0),lastLoginAt:c.lastLoginAt,orders:cos.length,lastOrderId:last?.confirmationId||null,lastPass:d.planName||null,lastStartDate:d.startDate||null,lastEndDate:d.endDate||passEndDate(d.startDate,d.duration),lastAmount:d.total||null};
   }).sort((a,b)=>new Date(b.lastLoginAt||b.createdAt)-new Date(a.lastLoginAt||a.createdAt));
-  const orderRows=orders.slice().sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).map(order=>{const d=order.orderDetails||{};return {confirmationId:order.confirmationId,paidAt:order.paidAt,name:d.name||'-',phone:d.phone||'-',email:d.email||'-',address:d.address||'-',planName:d.planName||'-',duration:d.duration||'-',quantity:Math.max(1,Number(d.quantity||1)),startDate:d.startDate||'-',endDate:d.endDate||passEndDate(d.startDate,d.duration)||'-',base:Number(d.base||0),discount:Number(d.discount||0),delivery:Number(d.delivery||0),total:Number(d.total||0),paymentStatus:order.paymentStatus||order.status||'unknown',paymentId:order.razorpay_payment_id||'-',invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};});
+  const orderRows=orders.slice().sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).map(order=>{const d=order.orderDetails||{};return {confirmationId:order.confirmationId,paidAt:order.paidAt,name:d.name||'-',phone:d.phone||'-',email:d.email||'-',address:d.address||'-',planName:d.planName||'-',duration:d.duration||'-',quantity:Math.max(1,Number(d.quantity||1)),startDate:d.startDate||'-',endDate:d.endDate||passEndDate(d.startDate,d.duration)||'-',servingDays:Number(d.servingDays)||(d.duration==='single'&&['breakfast','lunch','dinner'].includes(d.planKey)?countServingDays(d.startDate,d.endDate):d.duration==='fifteen'?15:d.duration==='monthly'?28:1),base:Number(d.base||0),discount:Number(d.discount||0),delivery:Number(d.delivery||0),total:Number(d.total||0),paymentStatus:order.paymentStatus||order.status||'unknown',paymentId:order.razorpay_payment_id||'-',invoiceUrl:`${process.env.SITE_URL||''}/invoice/${order.confirmationId}/${invoiceToken(order.confirmationId)}`};});
   res.json({ok:true,stats:{customers:customers.length,totalLogins:customers.reduce((n,c)=>n+Number(c.loginCount||0),0),paidOrders:orders.length,passBuyers:buyers.size,revenue},customers:customerRows,orders:orderRows});
 });
 

@@ -22,9 +22,9 @@ const plans = {
   breakfast: { name: 'Breakfast Only Pass', meal: 'Breakfast', single: 65, fifteen: 850, monthly: 1699 },
   lunch: { name: 'Lunch Only Pass', meal: 'Lunch', single: 85, fifteen: 1150, monthly: 2249 },
   dinner: { name: 'Dinner Only Pass', meal: 'Dinner', single: 85, fifteen: 1150, monthly: 2199 },
-  breakfastLunch: { name: 'Breakfast + Lunch Pass', meal: 'Breakfast + Lunch', single: 135, fifteen: 1750, monthly: 3449 },
+  breakfastLunch: { name: 'Breakfast + Lunch Pass', meal: 'Breakfast + Lunch', single: 130, fifteen: 1750, monthly: 3449 },
   lunchDinner: { name: 'Lunch + Dinner Pass', meal: 'Lunch + Dinner', single: 150, fifteen: 2150, monthly: 4199 },
-  all: { name: 'All-In-One Combo Pass', meal: 'Breakfast + Lunch + Dinner', single: 219, fifteen: 2725, monthly: 5449 }
+  all: { name: 'All-In-One Combo Pass', meal: 'Breakfast + Lunch + Dinner', single: 210, fifteen: 2725, monthly: 5449 }
 };
 
 const razorpay = (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
